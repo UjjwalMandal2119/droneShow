@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drone Show — Cinematic Reel Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="skyline"></div>
+  <div class="buildings"></div>
+
+  <div class="hint" id="hint">
+    F11 Fullscreen • H Hide UI • R Replay • F Firecracker Salvo • M Play/Pause Music • Space Explode
+  </div>
+
+  <div class="controls" id="controls">
+    <label class="file-label">
+      Photo
+      <input type="file" id="upload" accept="image/*" />
+    </label>
+    <label class="file-label">
+      Music (MP3)
+      <input type="file" id="musicUpload" accept="audio/*" />
+    </label>
+    <select id="themeSelect" title="Color Theme">
+      <option value="gold">Royal Gold</option>
+      <option value="photo">Photo Colors</option>
+      <option value="cyber">Cyber Neon</option>
+      <option value="rainbow">Aurora / Rainbow</option>
+      <option value="white">Classic White</option>
+    </select>
+    <select id="modeSelect" title="Formation Animation">
+      <option value="vortex">Vortex Swirl</option>
+      <option value="rise">Rise from Ground</option>
+      <option value="burst">Center Explosion</option>
+    </select>
+    <button id="fwToggle" class="active">Pyro: ON</button>
+    <button id="lanternToggle" class="active">Lanterns: ON</button>
+    <button id="confettiToggle" class="active">Confetti: ON</button>
+    <input type="text" id="captionInput" value="YOUR_NAME" placeholder="Your handle" />
+    <button id="replayBtn">Replay</button>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
