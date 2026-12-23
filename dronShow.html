@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drone Show Portrait — Wedding Fireworks Edition</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: radial-gradient(circle at 50% 42%, #13162a 0%, #05060c 68%, #010205 100%);
+      color: #fff;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      position: relative;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .skyline {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 120px;
+      pointer-events: none;
+      background: linear-gradient(to top, #101228 0%, rgba(16, 18, 40, 0.65) 45%, transparent 100%);
+      z-index: 2;
+    }
+    .buildings {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 78px;
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0.92;
+      background-image: linear-gradient(to top, #0a0c1b 0%, #1d1e42 100%);
+      clip-path: polygon(
+        0% 100%, 0% 55%, 4% 55%, 4% 35%, 8% 35%, 8% 60%, 13% 60%, 13% 25%,
+        17% 25%, 17% 50%, 22% 50%, 22% 40%, 27% 40%, 27% 65%, 32% 65%, 32% 30%,
+        36% 30%, 36% 55%, 42% 55%, 42% 20%, 46% 20%, 46% 50%, 52% 50%, 52% 38%,
+        57% 38%, 57% 62%, 63% 62%, 63% 28%, 68% 28%, 68% 48%, 74% 48%, 74% 22%,
+        79% 22%, 79% 58%, 85% 58%, 85% 32%, 90% 32%, 90% 52%, 95% 52%, 95% 40%,
+        100% 40%, 100% 100%
+      );
+    }
+    /* Floating glassmorphic control bar */
+    .controls {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      background: rgba(14, 17, 32, 0.72);
+      backdrop-filter: blur(12px);
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+      z-index: 10;
+      transition: opacity 0.35s ease;
+    }
+    .controls.hidden { opacity: 0; pointer-events: none; }
+    button, .file-label, select {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.15s;
+      white-space: nowrap;
+      outline: none;
+    }
+    button.active {
+      background: rgba(255, 190, 60, 0.28);
+      border-color: rgba(255, 200, 80, 0.65);
+    }
+    select option {
+      background: #0d1021;
+      color: #fff;
+    }
+    button:hover, .file-label:hover, select:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+    input[type="file"] { display: none; }
+    input[type="text"] {
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      width: 135px;
+      outline: none;
+      text-align: center;
+    }
+    .hint {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.45);
+      z-index: 10;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      text-align: center;
+    }
+    .hint.hidden { opacity: 0; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="skyline"></div>
+  <div class="buildings"></div>
+
+  <div class="hint" id="hint">
+    Upload photo • F11 fullscreen • H hide buttons • R replay • F firecracker salvo • Space explode
+  </div>
+
+  <div class="controls" id="controls">
+    <label class="file-label">
+      Choose photo
+      <input type="file" id="upload" accept="image/*" />
+    </label>
+    <select id="themeSelect" title="Color Theme">
+      <option value="gold">Royal Gold</option>
+      <option value="photo">Photo Colors</option>
+      <option value="cyber">Cyber Neon</option>
+      <option value="rainbow">Aurora / Rainbow</option>
+      <option value="white">Classic White</option>
+    </select>
+    <select id="modeSelect" title="Formation Animation">
+      <option value="vortex">Vortex Swirl</option>
+      <option value="rise">Rise from Ground</option>
+      <option value="burst">Center Explosion</option>
+    </select>
+    <button id="fwToggle" class="active" title="Toggle Side Firecrackers">Firecrackers: ON</button>
+    <input type="text" id="captionInput" value="YOUR_NAME" placeholder="Your handle" />
+    <button id="replayBtn">Replay</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const upload = document.getElementById('upload');
+    const replayBtn = document.getElementById('replayBtn');
+    const fwToggle = document.getElementById('fwToggle');
+    const captionInput = document.getElementById('captionInput');
+    const themeSelect = document.getElementById('themeSelect');
+    const modeSelect = document.getElementById('modeSelect');
+    const controls = document.getElementById('controls');
+    const hint = document.getElementById('hint');
+
+    let W, H;
+    let particles = [];
+    let stars = [];
+    let rings = [];
+    let rockets = [];
+    let sparks = [];
+    let fountains = [];
+    let fireworksEnabled = true;
+    let lastAutoSalvo = 0;
+
+    let animStart = 0;
+    let currentImage = null;
+    let animationId = null;
+    let exploded = false;
+
+    const weddingPalettes = [
+      ['#FFD700', '#FFA500', '#FFF2A6'], // Warm gold
+      ['#FF4D8D', '#FF99C8', '#FFE5B4'], // Rose & champagne
+      ['#00F5D4', '#00BBF9', '#F1F7ED'], // Electric cyan
+      ['#FF7B00', '#FFD166', '#FFFFFF'], // Marigold sparkler
+      ['#B5179E', '#F72585', '#FFE5EC'], // Royal magenta
+    ];
+
+    const mouse = { x: -9999, y: -9999 };
+    window.addEventListener('mousemove', (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    });
+    window.addEventListener('mouseleave', () => {
+      mouse.x = -9999;
+      mouse.y = -9999;
+    });
+
+    function initStars() {
+      stars = [];
+      for (let i = 0; i < 120; i++) {
+        stars.push({
+          x: Math.random() * W,
+          y: Math.random() * (H * 0.85),
+          r: Math.random() * 1.4 + 0.3,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.001 + Math.random() * 0.003,
+        });
+      }
+    }
+
+    function resize() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+      initStars();
+      if (currentImage) buildParticles(currentImage);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    fwToggle.addEventListener('click', () => {
+      fireworksEnabled = !fireworksEnabled;
+      fwToggle.textContent = fireworksEnabled ? 'Firecrackers: ON' : 'Firecrackers: OFF';
+      fwToggle.classList.toggle('active', fireworksEnabled);
+    });
+
+    // Keyboard shortcuts for clean recording
+    window.addEventListener('keydown', (e) => {
+      if (e.target === captionInput) return;
+      const key = e.key.toLowerCase();
+      if (key === 'h') {
+        controls.classList.toggle('hidden');
+        hint.classList.toggle('hidden');
+      } else if (key === 'r' && currentImage) {
+        exploded = false;
+        triggerReplay();
+      } else if (key === 'f') {
+        // Trigger manual double-sided wedding salvo!
+        launchSideSalvo(2);
+      } else if (e.code === 'Space' && currentImage) {
+        e.preventDefault();
+        exploded = !exploded;
+        if (exploded) {
+          rings.push({ x: W / 2, y: H / 2 - 30, r: 20, alpha: 0.9 });
+          for (const p of particles) {
+            const ang = Math.atan2(p.y - (H / 2 - 30), p.x - W / 2);
+            const force = 120 + Math.random() * 340;
+            p.ex = p.x + Math.cos(ang) * force;
+            p.ey = p.y + Math.sin(ang) * force;
+          }
+        } else {
+          triggerReplay();
+        }
+      }
+    });
+
+    upload.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        currentImage = img;
+        exploded = false;
+        buildParticles(img);
+        triggerReplay();
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    replayBtn.addEventListener('click', () => {
+      if (currentImage) {
+        exploded = false;
+        triggerReplay();
+      }
+    });
+
+    modeSelect.addEventListener('change', () => {
+      if (currentImage) {
+        exploded = false;
+        triggerReplay();
+      }
+    });
+
+    // --- WEDDING FIRECRACKERS SYSTEM ---
+    function launchRocket(side) {
+      const isLeft = side === 'left';
+      // Keep launches framed on left and right sides so they don't block the face
+      const x = isLeft
+        ? W * (0.06 + Math.random() * 0.16)
+        : W * (0.78 + Math.random() * 0.16);
+      const targetY = H * (0.14 + Math.random() * 0.28);
+      const palette = weddingPalettes[Math.floor(Math.random() * weddingPalettes.length)];
+
+      rockets.push({
+        x,
+        y: H - 55,
+        vx: (isLeft ? 1 : -1) * (0.3 + Math.random() * 0.9),
+        vy: -(8.5 + Math.random() * 3.2),
+        targetY,
+        palette,
+        trail: [],
+      });
+    }
+
+    function launchSideSalvo(pairs = 1) {
+      for (let i = 0; i < pairs; i++) {
+        setTimeout(() => {
+          launchRocket('left');
+          launchRocket('right');
+        }, i * 240);
+      }
+    }
+
+    function explodeRocket(r) {
+      const count = 65 + Math.floor(Math.random() * 35);
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+        const speed = 1.6 + Math.random() * 4.8;
+        const color = r.palette[Math.floor(Math.random() * r.palette.length)];
+        sparks.push({
+          x: r.x,
+          y: r.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          decay: 0.012 + Math.random() * 0.014,
+          size: 1.4 + Math.random() * 2.2,
+          color,
+          twinkle: Math.random() * Math.PI * 2,
+        });
+      }
+      // Bright flash ring
+      rings.push({ x: r.x, y: r.y, r: 8, alpha: 0.45 });
+    }
+
+    function emitSideFountains() {
+      if (!fireworksEnabled) return;
+      const positions = [W * 0.08, W * 0.16, W * 0.84, W * 0.92];
+      for (const fx of positions) {
+        if (Math.random() < 0.72) {
+          const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.34;
+          const speed = 4.2 + Math.random() * 4.2;
+          fountains.push({
+            x: fx,
+            y: H - 62,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            alpha: 0.95,
+            decay: 0.024 + Math.random() * 0.016,
+            size: 1.2 + Math.random() * 1.6,
+            color: Math.random() < 0.7 ? '#FFD166' : '#FFF4C2',
+          });
+        }
+      }
+    }
+
+    function getThemeColor(p, now) {
+      const theme = themeSelect.value;
+      if (theme === 'photo') {
+        return `rgba(${p.pr}, ${p.pg}, ${p.pb},`;
+      }
+      if (theme === 'cyber') {
+        const t = p.tx / W;
+        const r = Math.round(0 + t * 255);
+        const g = Math.round(240 - t * 180);
+        return `rgba(${r}, ${g}, 255,`;
+      }
+      if (theme === 'gold') {
+        const g = Math.round(165 + p.brightness * 65);
+        const b = Math.round(35 + p.brightness * 90);
+        return `rgba(255, ${g}, ${b},`;
+      }
+      if (theme === 'rainbow') {
+        const hue = (p.tx * 0.25 + p.ty * 0.25 + now * 0.06) % 360;
+        return `hsla(${hue}, 95%, ${45 + p.brightness * 30}%,`;
+      }
+      return `rgba(255, 255, 255,`;
+    }
+
+    function buildParticles(img) {
+      particles = [];
+      const maxSize = Math.min(W * 0.52, H * 0.64);
+      const scale = Math.min(maxSize / img.width, maxSize / img.height);
+      const drawW = Math.floor(img.width * scale);
+      const drawH = Math.floor(img.height * scale);
+
+      const off = document.createElement('canvas');
+      off.width = drawW;
+      off.height = drawH;
+      const octx = off.getContext('2d');
+      octx.drawImage(img, 0, 0, drawW, drawH);
+      const data = octx.getImageData(0, 0, drawW, drawH).data;
+
+      const gap = Math.max(5, Math.floor(Math.min(drawW, drawH) / 68));
+      const offsetX = (W - drawW) / 2;
+      const offsetY = (H - drawH) / 2 - 32;
+
+      for (let y = 0; y < drawH; y += gap) {
+        for (let x = 0; x < drawW; x += gap) {
+          const i = (y * drawW + x) * 4;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const a = data[i + 3];
+          if (a < 80) continue;
+
+          const brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          if (brightness < 0.1) continue;
+
+          const tx = offsetX + x;
+          const ty = offsetY + y;
+
+          particles.push({
+            x: W / 2,
+            y: H / 2,
+            sx: W / 2,
+            sy: H / 2,
+            tx,
+            ty,
+            ex: tx,
+            ey: ty,
+            pr: Math.min(255, Math.round(r * 1.15)),
+            pg: Math.min(255, Math.round(g * 1.15)),
+            pb: Math.min(255, Math.round(b * 1.15)),
+            brightness,
+            radius: Math.max(0.8, brightness * (gap * 0.48)),
+            alpha: 0.42 + brightness * 0.58,
+            delay: Math.random() * 0.65,
+            angle: Math.random() * Math.PI * 2,
+            swirlRadius: 120 + Math.random() * Math.min(W, H) * 0.35,
+            twinklePhase: Math.random() * Math.PI * 2,
+          });
+        }
+      }
+    }
+
+    function triggerReplay() {
+      animStart = performance.now();
+      rings = [];
+      lastAutoSalvo = animStart;
+      const mode = modeSelect.value;
+
+      for (const p of particles) {
+        p.delay = Math.random() * 0.65;
+        if (mode === 'rise') {
+          p.sx = Math.random() * W;
+          p.sy = H + 20 + Math.random() * 140;
+        } else if (mode === 'burst') {
+          const ang = Math.random() * Math.PI * 2;
+          const spread = Math.random() * 240;
+          p.sx = W / 2 + Math.cos(ang) * spread;
+          p.sy = H / 2 - 30 + Math.sin(ang) * spread;
+        } else {
+          p.angle = Math.random() * Math.PI * 2;
+          p.swirlRadius = 80 + Math.random() * Math.min(W, H) * 0.38;
+          p.sx = W / 2 + Math.cos(p.angle) * p.swirlRadius;
+          p.sy = H / 2 - 30 + Math.sin(p.angle) * p.swirlRadius;
+        }
+        p.x = p.sx;
+        p.y = p.sy;
+      }
+      if (fireworksEnabled) launchSideSalvo(2);
+      if (!animationId) loop();
+    }
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function loop(now = performance.now()) {
+      // Soft trail effect for cinematic motion
+      ctx.fillStyle = 'rgba(4, 5, 11, 0.35)';
+      ctx.fillRect(0, 0, W, H);
+
+      // Background stars
+      for (const s of stars) {
+        const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(now * s.speed + s.phase));
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(220, 232, 255, ${a})`;
+        ctx.fill();
+      }
+
+      // Auto-launch wedding firecrackers periodically on both sides
+      if (fireworksEnabled && now - lastAutoSalvo > 1800) {
+        lastAutoSalvo = now;
+        launchSideSalvo(1);
+      }
+      emitSideFountains();
+
+      // Update & draw golden ground fountains (anaar / cold pyros)
+      for (let i = fountains.length - 1; i >= 0; i--) {
+        const f = fountains[i];
+        f.x += f.vx;
+        f.y += f.vy;
+        f.vy += 0.14; // gravity
+        f.alpha -= f.decay;
+        if (f.alpha <= 0) {
+          fountains.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.size, 0, Math.PI * 2);
+        ctx.fillStyle = f.color;
+        ctx.globalAlpha = f.alpha;
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Update & draw sky-shot rockets
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.trail.push({ x: r.x, y: r.y });
+        if (r.trail.length > 8) r.trail.shift();
+
+        r.x += r.vx;
+        r.y += r.vy;
+        r.vy += 0.08;
+
+        // Glowing tail
+        for (let t = 0; t < r.trail.length; t++) {
+          const pt = r.trail[t];
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 220, 140, ${(t / r.trail.length) * 0.7})`;
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+
+        if (r.y <= r.targetY || r.vy >= -0.5) {
+          explodeRocket(r);
+          rockets.splice(i, 1);
+        }
+      }
+
+      // Update & draw bursting firework sparks
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vx *= 0.985;
+        s.vy = s.vy * 0.985 + 0.055; // air drag + gentle droop
+        s.alpha -= s.decay;
+        if (s.alpha <= 0) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        const flicker = 0.75 + Math.sin(now * 0.025 + s.twinkle) * 0.25;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = s.alpha * flicker;
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      const elapsed = (now - animStart) / 1000;
+      const assembleDelay = 0.9;
+      const assembleDuration = 2.8;
+      const mode = modeSelect.value;
+
+      // Subtle shockwave when portrait settles
+      if (particles.length > 0 && elapsed > assembleDelay + 2.4 && elapsed < assembleDelay + 2.45) {
+        rings.push({ x: W / 2, y: H / 2 - 32, r: 20, alpha: 0.5 });
+      }
+
+      // Draw expanding shockwave rings
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const ring = rings[i];
+        ring.r += 9;
+        ring.alpha -= 0.015;
+        if (ring.alpha <= 0) {
+          rings.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 220, 150, ${ring.alpha})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Animate & draw drone portrait particles
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const twinkle = 0.82 + Math.sin(now * 0.005 + p.twinklePhase) * 0.18;
+
+        if (exploded) {
+          p.x += (p.ex - p.x) * 0.06;
+          p.y += (p.ey - p.y) * 0.06;
+        } else if (elapsed < assembleDelay) {
+          if (mode === 'vortex') {
+            p.angle += 0.028;
+            p.x = W / 2 + Math.cos(p.angle) * p.swirlRadius;
+            p.y = H / 2 - 30 + Math.sin(p.angle) * p.swirlRadius * 0.8;
+          } else {
+            p.x = p.sx + Math.sin(now * 0.008 + p.twinklePhase) * 5;
+            p.y = p.sy + Math.cos(now * 0.007 + p.twinklePhase) * 5;
+          }
+        } else {
+          let t = (elapsed - assembleDelay - p.delay) / assembleDuration;
+          t = Math.max(0, Math.min(1, t));
+          const ease = easeOutCubic(t);
+
+          const floatX = t >= 1 ? Math.sin(now * 0.0018 + p.ty * 0.025) * 1.4 : 0;
+          const floatY = t >= 1 ? Math.cos(now * 0.0015 + p.tx * 0.025) * 1.6 : 0;
+
+          if (mode === 'vortex' && t < 1) {
+            const spin = (1 - ease) * 3.2;
+            const curAng = p.angle + spin;
+            const curX = p.sx + (p.tx - p.sx) * ease;
+            const curY = p.sy + (p.ty - p.sy) * ease;
+            p.x = curX + Math.cos(curAng) * (1 - ease) * 50;
+            p.y = curY + Math.sin(curAng) * (1 - ease) * 50;
+          } else {
+            p.x = p.sx + (p.tx - p.sx) * ease + floatX;
+            p.y = p.sy + (p.ty - p.sy) * ease + floatY;
+          }
+
+          const dx = p.x - mouse.x;
+          const dy = p.y - mouse.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 85 && dist > 0) {
+            const push = (85 - dist) / 85;
+            p.x += (dx / dist) * push * 18;
+            p.y += (dy / dist) * push * 18;
+          }
+        }
+
+        const colorPrefix = getThemeColor(p, now);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `${colorPrefix}${p.alpha * twinkle})`;
+        ctx.fill();
+      }
+
+      // Typewriter text reveal under the portrait
+      const fullText = captionInput.value.trim().toUpperCase();
+      if (fullText && elapsed > assembleDelay + 1.5 && particles.length > 0 && !exploded) {
+        const charsToShow = Math.min(fullText.length, Math.floor((elapsed - (assembleDelay + 1.5)) * 10));
+        const shown = fullText.slice(0, charsToShow);
+        ctx.save();
+        ctx.translate(W / 2, H - 142);
+        ctx.rotate(-0.03);
+        ctx.font = '700 30px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(255, 248, 225, 0.96)';
+        ctx.shadowColor = themeSelect.value === 'gold'
+          ? 'rgba(255, 195, 50, 0.75)'
+          : themeSelect.value === 'cyber'
+            ? 'rgba(0, 240, 255, 0.75)'
+            : 'rgba(255, 255, 255, 0.45)';
+        ctx.shadowBlur = 16;
+        ctx.fillText(shown, 0, 0);
+        ctx.restore();
+      }
+
+      animationId = requestAnimationFrame(loop);
+    }
+
+    // Start background stars & fireworks immediately on load
+    loop();
+  </script>
+</body>
+</html>
